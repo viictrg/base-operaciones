@@ -404,6 +404,23 @@
   .guion-card p{font-size:.78rem;color:var(--mut);line-height:1.45;max-height:5.8em;overflow:hidden}
   .guion-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .guion-dur{margin-left:auto;font-size:.7rem;color:var(--mut2);white-space:nowrap}
+
+  /* GRÁFICO FINANZAS: barras por mes (solo visual) */
+  .fc{margin:0 0 24px;cursor:default}
+  .fc h3{flex-wrap:wrap}
+  .fc-leg{display:flex;gap:14px;margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;font-size:.74rem;color:var(--mut)}
+  .fc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .fc-plot{position:relative;height:160px;margin-left:52px}
+  .fc-grid{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+  .fc-grid span{position:absolute;right:calc(100% + 8px);top:-7px;font-size:.66rem;color:var(--mut2);white-space:nowrap}
+  .fc-cols{position:absolute;inset:0;display:flex;align-items:flex-end}
+  .fc-col{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px;border-radius:6px;cursor:pointer}
+  .fc-col:hover,.fc-col.on{background:var(--hover)}
+  .fc-bar{width:min(16px,30%);border-radius:4px 4px 0 0}
+  .fc-x{display:flex;margin-left:52px;margin-top:6px}
+  .fc-x span{flex:1;text-align:center;font-size:.68rem;color:var(--mut)}
+  .fc-read{margin-top:10px;font-size:.8rem;color:var(--mut);min-height:1.2em}
+  .fc-read b{color:var(--txt);font-weight:600}
 </style>
 </head>
 <body>
@@ -1681,6 +1698,40 @@ function rentaPanel(){
     </div></details>
   </div>`;
 }
+/* Gráfico de Finanzas: ingresos (base facturada, sin propuestas) y gastos (con IVA) por mes.
+   Usa las mismas listas y criterios que los recuadros de arriba; no calcula nada nuevo. */
+let finChartData=null;
+const FC_MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+function fcCorto(v){return v>=1000?(v/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+'k €':Math.round(v)+' €';}
+function fcTecho(v){const p=10**Math.floor(Math.log10(v));const n=v/p;return (n<=1?1:n<=2?2:n<=5?5:10)*p;}
+function finChart(ing,gas){
+  const meses=finPeriod==='año'?[1,2,3,4,5,6,7,8,9,10,11,12]:[0,1,2].map(i=>(Number(finPeriod.slice(1))-1)*3+1+i);
+  const mesOf=m=>new Date(m.fecha).getMonth()+1;
+  const inc={},out={};
+  ing.filter(m=>m.estado!=='propuesta').forEach(m=>{const k=mesOf(m);inc[k]=(inc[k]||0)+(Number(m.importe)||0);});
+  gas.forEach(m=>{const k=mesOf(m);out[k]=(out[k]||0)+totalGasto(m);});
+  const filas=meses.map(k=>({k,i:Math.max(0,inc[k]||0),g:Math.max(0,out[k]||0)}));
+  finChartData=filas;
+  const max=Math.max(...filas.map(f=>Math.max(f.i,f.g)));
+  const head=`<h3>📊 Ingresos y gastos por mes<span class="fc-leg"><span><i style="background:var(--green)"></i>Ingresos (base)</span><span><i style="background:var(--red)"></i>Gastos (con IVA)</span></span></h3>`;
+  if(!max)return `<div class="widget fc">${head}<div class="fc-read">Sin ingresos ni gastos en este periodo.</div></div>`;
+  const top=fcTecho(max);const pct=v=>(v/top*100).toFixed(2)+'%';
+  return `<div class="widget fc">${head}
+    <div class="fc-plot">
+      ${[1,.5,0].map(t=>`<div class="fc-grid" style="top:${(1-t)*100}%"><span>${fcCorto(top*t)}</span></div>`).join('')}
+      <div class="fc-cols">${filas.map((f,n)=>`<div class="fc-col" onmouseenter="finChartLeer(${n})" onclick="finChartLeer(${n})" title="${FC_MES[f.k-1]}: ingresos ${eur(f.i)} · gastos ${eur(f.g)}">
+        <div class="fc-bar" style="height:${pct(f.i)};background:var(--green)"></div><div class="fc-bar" style="height:${pct(f.g)};background:var(--red)"></div></div>`).join('')}</div>
+    </div>
+    <div class="fc-x">${filas.map(f=>`<span>${FC_MES[f.k-1]}</span>`).join('')}</div>
+    <div class="fc-read" id="fcRead">Toca un mes para ver los importes.</div>
+  </div>`;
+}
+function finChartLeer(n){
+  const f=finChartData&&finChartData[n];if(!f)return;
+  document.querySelectorAll('.fc-col').forEach((c,i)=>c.classList.toggle('on',i===n));
+  const r=document.getElementById('fcRead');
+  if(r)r.innerHTML=`<b>${FC_MES[f.k-1]}</b> · Ingresos <b style="color:var(--green)">${eur(f.i)}</b> · Gastos <b style="color:var(--red)">${eur(f.g)}</b>`;
+}
 function renderFinanzas(){
   invalidarCarga();
   const mov=cache.movimientos||[];const yr=finYear;
@@ -1739,6 +1790,7 @@ function renderFinanzas(){
         <div style="font-size:.7rem;color:var(--mut2);margin-top:3px;line-height:1.45">IVA a liquidar + ${Math.round(cargaFiscal()*100)}% del beneficio − retenciones. Es el dinero que debes tener apartado.</div>
       </div></div>
   </div>
+  ${finChart(ing,gas)}
   <div class="sub-tabs">
     <button class="${finTab==='ingresos'?'active':''}" onclick="finTab='ingresos';renderFinanzas()">Ingresos</button>
     <button class="${finTab==='gastos'?'active':''}" onclick="finTab='gastos';renderFinanzas()">Gastos</button>
