@@ -1388,7 +1388,16 @@ function reservaFor(ingArr,gas){
    del último tramo, no al promedio. */
 function fInput(id,field,val,type,w){const v=(val==null?'':esc(val));return `<input class="fcell" type="${type}" value="${v}" style="width:${w}px" onchange="finSet('${id}','${field}',this.value)">`;}
 function finNewFecha(){const q={'T1':'-02-15','T2':'-05-15','T3':'-08-15','T4':'-11-15'}[finPeriod];return q?(finYear+q):todayISO();}
+/* Botones de año: de 2026 al año que viene (o al último con movimientos). */
+function finYears(){
+  const now=new Date().getFullYear();
+  const ys=(cache.movimientos||[]).filter(m=>m.fecha&&(m.tipo==='ingreso'||m.tipo==='gasto')).map(m=>yOf(m.fecha)).filter(y=>y>=2026&&y<=now+5);
+  const max=Math.max(2027,now,finYear,...ys),min=Math.min(2026,finYear);
+  return Array.from({length:max-min+1},(_,i)=>min+i);
+}
 async function finSet(id,field,value){
+  /* Al teclear el año, el navegador avisa con cada cifra (2 → año 0002). Se ignora hasta tener un año real. */
+  if(field==='fecha'&&value&&Number(String(value).slice(0,4))<2000)return;
   const m=(cache.movimientos||[]).find(x=>x.id===id);if(!m)return;
   if(['importe','iva','amort_anios'].includes(field))value=parseFloat(value)||0;
   const isMeta=['factura','irpf','nota','hasta','desg','hecho','fenv'].includes(field);
@@ -1766,7 +1775,7 @@ function renderFinanzas(){
   $('#main').innerHTML=`
   <div class="pagehead"><div><h1>Finanzas</h1><p>Tu hoja de ingresos y gastos — impuestos calculados solos.</p></div>
     <div class="cal-head" style="margin:0"><button class="cal-nav" onclick="finYear--;renderFinanzas()">‹</button><h2 style="min-width:auto;font-size:1rem">${yr}</h2><button class="cal-nav" onclick="finYear++;renderFinanzas()">›</button></div></div>
-  <div class="sub-tabs" style="margin-bottom:16px">${['año','T1','T2','T3','T4'].map(p=>`<button class="${finPeriod===p?'active':''}" onclick="finPeriod='${p}';renderFinanzas()">${p==='año'?'Año completo':p}</button>`).join('')}</div>
+  <div class="sub-tabs" style="margin-bottom:16px">${finYears().map(y=>`<button class="${finPeriod==='año'&&yr===y?'active':''}" style="${finPeriod!=='año'&&yr===y?'color:var(--txt);font-weight:700':''}" title="${y}, año completo" onclick="finYear=${y};finPeriod='año';renderFinanzas()">${y}</button>`).join('')}${['T1','T2','T3','T4'].map(p=>`<button class="${finPeriod===p?'active':''}" title="${p} de ${yr}" onclick="finPeriod='${p}';renderFinanzas()">${p}</button>`).join('')}</div>
   ${sinIva.length?`<div style="background:#2a1a00;border:1px solid var(--orange);border-radius:var(--radius);padding:11px 14px;margin-bottom:14px;font-size:.84rem;line-height:1.5">
     ⚠️ <b>${sinIva.length} ingreso${sinIva.length===1?'':'s'} con el campo IVA vacío</b> — se están calculando al 0%.
     <span style="color:var(--mut)">Correcto para Andorra, Singapur o EEUU. Si alguno es español, escríbele el 21 a mano.</span>
